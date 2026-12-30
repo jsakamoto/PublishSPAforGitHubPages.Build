@@ -160,6 +160,8 @@ You can deploy your .NET Core SPA project (ex.Blazor WebAssembly project) to a G
 
 To do it, after configuring the project by following the instructions in this document, add a GitHub Actions workflow file (.yml) to the git repository, like this example.
 
+Before the first run, open "Settings" > "Pages" in your GitHub repository, and select "GitHub Actions" as the "Source" of "Build and deployment".
+
 ```yaml
 # This is ".github/workflows/gh-pages.yml" file.
 # This is an EXAMPLE of "GitHub Actions Workflow file".
@@ -171,18 +173,25 @@ on:
     branches:
       - master
 
+# Let a running deployment finish before the next one starts.
+concurrency:
+  group: github-pages
+  cancel-in-progress: false
+
 jobs:
-  deploy:
+  build:
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
     steps:
       # Checkout the code
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       # Install .NET SDK
       - name: Setup .NET SDK
-        uses: actions/setup-dotnet@v4
+        uses: actions/setup-dotnet@v6
         with:
-          dotnet-version: 8.0.x
+          dotnet-version: 10.0.x
       - name: Install .NET WebAssembly Tools
         run: dotnet workload install wasm-tools
 
@@ -190,16 +199,31 @@ jobs:
       - name: Publish
         run: dotnet publish {YourSolution}.sln -c:Release -o:publish -p:GHPages=true
 
+      # Upload the site as an artifact for GitHub Pages
+      - name: Upload artifact
+        uses: actions/upload-pages-artifact@v5
+        with:
+          path: publish/wwwroot
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
       # Deploy the site
       - name: Deploy
-        uses: peaceiris/actions-gh-pages@v4
-        with:
-          github_token: ${{ secrets.GITHUB_TOKEN }}
-          publish_dir: publish/wwwroot
-          force_orphan: true
+        id: deployment
+        uses: actions/deploy-pages@v5
 ```
 
 In this example workflow file, the project is published to the GitHub page site each master branch pushed.
+
+_**Note:**_ `actions/upload-pages-artifact` leaves out files and folders whose names start with a dot. If your site needs them, add `include-hidden-files: true` to the `with` section of the "Upload artifact" step.
 
 ## License
 
